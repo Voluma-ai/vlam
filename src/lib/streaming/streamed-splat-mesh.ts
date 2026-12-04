@@ -5406,7 +5406,7 @@ export class StreamedSplatMesh extends SplatMesh {
       (sum, run) => sum + this.rowAlignedSplats(run.count),
       0,
     );
-    if (this.envHandle === undefined && environmentSlots + minimumSlots > this.capacity) {
+    if (this.envHandle === undefined && environmentSlots + minimumSlots > this.drawCapacity) {
       // An environment that fits alone can still leave no complete main cover.
       // Skip it instead of keeping the invisible startup hold pending forever.
       this.envUnfit = true;
@@ -5414,7 +5414,7 @@ export class StreamedSplatMesh extends SplatMesh {
       this.scene.source.setPoolCapacity?.(Infinity, DATA_TEXTURE_WIDTH);
       return;
     }
-    this.scene.source.setPoolCapacity?.(this.capacity - environmentSlots, DATA_TEXTURE_WIDTH);
+    this.scene.source.setPoolCapacity?.(this.drawCapacity - environmentSlots, DATA_TEXTURE_WIDTH);
   }
 
   /** Keep the frozen startup region, but fall back when its base cannot coexist with the environment. */
@@ -5438,7 +5438,7 @@ export class StreamedSplatMesh extends SplatMesh {
       (sum, run) => sum + this.rowAlignedSplats(run.count),
       0,
     );
-    if (coverageSlots + this.rowAlignedSplats(environmentCount) <= this.capacity) return;
+    if (coverageSlots + this.rowAlignedSplats(environmentCount) <= this.drawCapacity) return;
     const fallback = new Map<string, LodRun>();
     for (const run of this.frozenCriticalRuns) {
       for (const coarse of this.scene.source.coarsestRunsFor(run.leafStart, run.leafEnd)) {
@@ -6444,11 +6444,14 @@ export class StreamedSplatMesh extends SplatMesh {
     // this, an env that never fits would pay a full-pool compact() every
     // reschedule tick, forever.
     const rowAligned = Math.ceil(chunk.data.count / DATA_TEXTURE_WIDTH) * DATA_TEXTURE_WIDTH;
-    if (rowAligned > this.capacity) {
+    // Measure against this mesh's own draw slots: on a shared pool `capacity`
+    // is the whole pool, so an env too big for this mesh would look like it
+    // fits, throw on every append and hold the startup reveal pending forever.
+    if (rowAligned > this.drawCapacity) {
       this.envUnfit = true; // could never fit even an empty pool
       warn(
         `the environment tile (${chunk.data.count} splats) exceeds the ` +
-          `pool capacity (${this.capacity}); it will not be shown. Raise the ` +
+          `mesh capacity (${this.drawCapacity}); it will not be shown. Raise the ` +
           `splat budget to fit it.`,
       );
       return;
