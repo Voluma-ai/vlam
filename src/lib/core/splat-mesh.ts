@@ -2006,8 +2006,10 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
    * Draw slots this mesh owns: the most splats it can have active at once.
    * Sized from the `{ capacity }` the mesh was constructed with (rounded up to
    * whole rows), which on a shared pool is smaller than {@link capacity}.
+   * Subclasses that decide whether data can ever fit must check this, not
+   * {@link capacity}: appends past it throw.
    */
-  private get drawCapacity(): number {
+  protected get drawCapacity(): number {
     return this.sourceIndexAttribute.array.length;
   }
 

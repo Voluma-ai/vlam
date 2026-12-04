@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { StreamedSplatMesh, type StreamedSplatMeshOptions } from '../streaming/streamed-splat-mesh';
 import { writeCovariance, type SplatData } from '../core/splat-data';
+import { SplatPool } from '../core/splat-mesh-pool';
 
 const WIDTH = 2048;
 
@@ -38,7 +39,11 @@ function makeChunk(count: number): SplatData {
  * (chunk file 0). `computeDesiredRuns` returns no LOD runs, so the only thing
  * that ever becomes resident is the env tile.
  */
-function makeEnvMesh(options: StreamedSplatMeshOptions = {}, withEnv = true): StreamedSplatMesh {
+function makeEnvMesh(
+  options: StreamedSplatMeshOptions = {},
+  withEnv = true,
+  capacity = 4 * WIDTH,
+): StreamedSplatMesh {
   const scene = {
     source: {
       budget: 4 * WIDTH,
@@ -54,7 +59,7 @@ function makeEnvMesh(options: StreamedSplatMeshOptions = {}, withEnv = true): St
     maxResidentSplats: 4 * WIDTH,
     ...(withEnv ? { environment: { file: 0 } } : {}),
   };
-  return createStreamedMeshFixture(scene, 4 * WIDTH, 4 * WIDTH, options);
+  return createStreamedMeshFixture(scene, capacity, capacity, options);
 }
 
 type Internals = {
@@ -76,8 +81,12 @@ describe('StreamedSplatMesh environment tile (M12)', () => {
     for (const m of meshes) m.dispose();
     meshes.length = 0;
   });
-  function mesh(options: StreamedSplatMeshOptions = {}, withEnv = true): StreamedSplatMesh {
-    const m = makeEnvMesh(options, withEnv);
+  function mesh(
+    options: StreamedSplatMeshOptions = {},
+    withEnv = true,
+    capacity = 4 * WIDTH,
+  ): StreamedSplatMesh {
+    const m = makeEnvMesh(options, withEnv, capacity);
     meshes.push(m);
     return m;
   }
@@ -161,6 +170,55 @@ describe('StreamedSplatMesh environment tile (M12)', () => {
       expect(warnings.filter((w) => w.includes('environment tile'))).toHaveLength(1);
     } finally {
       console.warn = original;
+    }
+  });
+
+  it('gives up on an env larger than its own capacity inside a bigger shared pool', () => {
+    // On a shared pool `capacity` is the pool's size, but appendRange is
+    // limited by the mesh's own constructed capacity. Measuring the env
+    // against the pool made a 1-row mesh retry (and compact) every tick
+    // forever, which also held its startup coverage hold pending.
+    const pool = new SplatPool({ capacity: 8 * WIDTH, packedShBands: 0 });
+    const warnings: string[] = [];
+    const original = console.warn;
+    console.warn = (message: string) => warnings.push(String(message));
+    try {
+      const m = mesh({ pool }, true, WIDTH);
+      const inner = internals(m);
+      const compactions = (): number =>
+        (m as unknown as { compactionCount: number }).compactionCount;
+      expect(m.capacity).toBe(8 * WIDTH);
+      inner.cache.set(0, { data: makeChunk(3 * WIDTH), bytes: 0, lastUsed: 0 });
+
+      inner.reschedule(camera, 0);
+      inner.reschedule(camera, 1);
+      inner.reschedule(camera, 2);
+
+      expect(inner.activeCount).toBe(0);
+      expect(compactions()).toBe(0);
+      expect(warnings.filter((w) => w.includes('environment tile'))).toHaveLength(1);
+      expect((m as unknown as { envUnfit: boolean }).envUnfit).toBe(true);
+    } finally {
+      console.warn = original;
+      for (const m of meshes) m.dispose();
+      meshes.length = 0;
+      pool.dispose();
+    }
+  });
+
+  it('still loads an env that fits its own capacity inside a shared pool', () => {
+    const pool = new SplatPool({ capacity: 8 * WIDTH, packedShBands: 0 });
+    try {
+      const m = mesh({ pool }, true, 2 * WIDTH);
+      const inner = internals(m);
+      inner.cache.set(0, { data: makeChunk(WIDTH + 100), bytes: 0, lastUsed: 0 });
+      inner.reschedule(camera, 0);
+      expect(m.environmentSplatCount).toBe(WIDTH + 100);
+      expect(inner.activeCount).toBe(WIDTH + 100);
+    } finally {
+      for (const m of meshes) m.dispose();
+      meshes.length = 0;
+      pool.dispose();
     }
   });
 
