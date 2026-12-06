@@ -438,6 +438,8 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
   private wrotePreLockNeutralSh = false;
 
   private readonly ranges = new Map<SplatRange, RangeRecord>();
+  /** Pool rows held by this mesh's ranges, active or not (see {@link drawableFreeSplatCapacity}). */
+  private heldRows = 0;
   private activeCount = 0;
   /** Count in the last atomically published worker snapshot, not pending CPU state. */
   private publishedActiveCount = 0;
@@ -1293,6 +1295,7 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
     const start = startRow * width;
     const handle: SplatRange = Object.freeze({ count });
     this.ranges.set(handle, { startRow, rowCount, start, count, active: false });
+    this.heldRows += rowCount;
 
     // A reused row may retain channel values from its previous occupant.
     for (const channel of this.channels.values()) {
@@ -1858,6 +1861,7 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
     const handle: SplatRange = Object.freeze({ count: reservedCount });
     const record: RangeRecord = { startRow, rowCount, start, count: reservedCount, active };
     this.ranges.set(handle, record);
+    this.heldRows += rowCount;
     this.markRowsWritten(startRow, rowCount);
 
     // Reset per-splat channels for the allocated rows. Rows reused from a
@@ -1891,6 +1895,7 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
     this.ranges.delete(handle);
     if (record.rowCount > 0) {
       this.freeRowSpans = releaseRowSpan(this.freeRowSpans, record.startRow, record.rowCount);
+      this.heldRows -= record.rowCount;
     }
     if (record.active) this.contentRevision++;
   }
@@ -2216,6 +2221,25 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
     let rows = 0;
     for (const span of this.freeRowSpans) rows += span.count;
     return rows * SplatMesh.DATA_TEXTURE_WIDTH;
+  }
+
+  /**
+   * Splats this mesh can still stage *and later draw*: {@link freeSplatCapacity}
+   * capped by its own draw list. A mesh on a shared {@link SplatPool} sizes its
+   * draw list by its `{ capacity }`, so the pool can have rows this mesh may
+   * never activate. Streaming admits staged replacements against this number;
+   * admitting them against the pool's free rows let a pooled mesh stage past its
+   * draw list, and every commit then threw (a classic `.lcc` main on a WebGL2
+   * pooled scene). Counts every held row, active or staged, so an admitted
+   * swap always fits once its removals land. Equals {@link freeSplatCapacity}
+   * for a mesh that owns its pool.
+   */
+  get drawableFreeSplatCapacity(): number {
+    const poolFree = this.freeSplatCapacity;
+    if (this.ownsPool) return poolFree;
+    const width = SplatMesh.DATA_TEXTURE_WIDTH;
+    const drawRows = Math.floor(this.drawCapacity / width);
+    return Math.min(poolFree, Math.max(0, drawRows - this.heldRows) * width);
   }
 
   /**
@@ -3477,6 +3501,7 @@ export class SplatMesh extends THREE.Mesh implements SplatPoolTenant, SplatBudge
     this.pendingCoreOnlyRows = [];
     this.queryGrid = null;
     this.ranges.clear();
+    this.heldRows = 0;
   }
 
   /** Matches the viewport / focal / local-camera uniforms written by {@link update}. */

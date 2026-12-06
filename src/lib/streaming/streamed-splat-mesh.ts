@@ -5101,7 +5101,7 @@ export class StreamedSplatMesh extends SplatMesh {
   private criticalRunsFitCapacity(runs: readonly LodRun[]): boolean {
     let neededRows = 0;
     for (const run of runs) neededRows += this.rowAlignedSplats(run.count);
-    return neededRows <= this.freeSplatCapacity;
+    return neededRows <= this.drawableFreeSplatCapacity;
   }
 
   private publishInitialRevealProgress(runs: readonly LodRun[]): void {
@@ -5794,7 +5794,7 @@ export class StreamedSplatMesh extends SplatMesh {
     const unstaged = group.adds
       .filter((run) => !this.staged.has(runKey(run)))
       .reduce((sum, run) => sum + this.rowAlignedSplats(run.count), 0);
-    const canStage = unstaged <= this.freeSplatCapacity;
+    const canStage = unstaged <= this.drawableFreeSplatCapacity;
     if (measureStageCapacity)
       this.updateStageTimings.canStageGroupMs += performance.now() - startedAt;
     return canStage;
@@ -5940,7 +5940,7 @@ export class StreamedSplatMesh extends SplatMesh {
         ? 'sort'
         : missing
           ? 'missing-data'
-          : requiredCapacity > this.freeSplatCapacity
+          : requiredCapacity > this.drawableFreeSplatCapacity
             ? 'capacity'
             : incomplete
               ? 'staging'
@@ -5948,7 +5948,7 @@ export class StreamedSplatMesh extends SplatMesh {
       timeSinceProgressMs:
         this.lastClassicProgressAt === null ? null : performance.now() - this.lastClassicProgressAt,
       reservedSlots: this.reservedSlots,
-      freeSlots: this.freeSplatCapacity,
+      freeSlots: this.drawableFreeSplatCapacity,
     };
   }
 
@@ -6008,7 +6008,7 @@ export class StreamedSplatMesh extends SplatMesh {
     const freed =
       group.removes.reduce((sum, [, entry]) => sum + rowSplats(entry.run.count), 0) +
       partial.reduce((sum, { entry }) => sum + rowSplats(entry.run.count), 0);
-    if (needed > this.freeSplatCapacity + freed) {
+    if (needed > this.drawableFreeSplatCapacity + freed) {
       finishApplyGroup();
       return false;
     }
@@ -6328,7 +6328,7 @@ export class StreamedSplatMesh extends SplatMesh {
           (sum, [, entry]) => sum + this.rowAlignedSplats(entry.run.count),
           0,
         );
-        if (this.rowAlignedSplats(run.count) > this.freeSplatCapacity + freed) {
+        if (this.rowAlignedSplats(run.count) > this.drawableFreeSplatCapacity + freed) {
           this.pendingWork = true;
           continue;
         }
@@ -6456,7 +6456,7 @@ export class StreamedSplatMesh extends SplatMesh {
       );
       return;
     }
-    if (rowAligned > this.freeSplatCapacity) {
+    if (rowAligned > this.drawableFreeSplatCapacity) {
       // No free rows yet - compaction only defragments, it cannot create
       // them. Retry cheaply once LOD churn frees room.
       this.pendingWork = true;
