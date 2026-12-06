@@ -256,6 +256,41 @@ describe('SplatMesh sharing a SplatPool', () => {
     pool.dispose();
   });
 
+  it('reports drawable room by its own draw list, counting staged rows, on a shared pool', () => {
+    // Streaming admits staged swaps against this number. Against the pool's
+    // free rows a pooled mesh staged past its draw list and every commit threw
+    // (classic .lcc main, WebGL2 pooled scene).
+    const pool = new SplatPool({ capacity: 8 * W });
+    const mesh = new SplatMesh({ capacity: 2 * W }, { pool });
+    expect(mesh.freeSplatCapacity).toBe(8 * W);
+    expect(mesh.drawableFreeSplatCapacity).toBe(2 * W);
+
+    const active = mesh.appendRange(data(W));
+    expect(mesh.drawableFreeSplatCapacity).toBe(W);
+
+    // A staged (inactive) range takes no draw slot yet, but will on commit.
+    const staged = (
+      mesh as unknown as { reserveInactiveRange(count: number): unknown }
+    ).reserveInactiveRange(W);
+    expect(mesh.activeSplatCount).toBe(W);
+    expect(mesh.drawableFreeSplatCapacity).toBe(0);
+    expect(mesh.freeSplatCapacity).toBe(6 * W);
+
+    mesh.removeRange(staged as Parameters<typeof mesh.removeRange>[0]);
+    mesh.removeRange(active);
+    expect(mesh.drawableFreeSplatCapacity).toBe(2 * W);
+
+    mesh.dispose();
+    pool.dispose();
+  });
+
+  it('reports the same drawable and free room for a mesh that owns its pool', () => {
+    const mesh = new SplatMesh({ capacity: 4 * W });
+    mesh.appendRange(data(W));
+    expect(mesh.drawableFreeSplatCapacity).toBe(mesh.freeSplatCapacity);
+    mesh.dispose();
+  });
+
   it('retains matching packed SH while sharing the pool', () => {
     const pool = new SplatPool({ capacity: 4 * W, packedShBands: 3, packedShTextureCount: 4 });
     const mesh = new SplatMesh({ capacity: W }, { pool, shBands: 3 });

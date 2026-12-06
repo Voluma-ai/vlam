@@ -282,6 +282,13 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Fixed
 
+- **A streamed mesh on a shared pool no longer stages past its own draw list.**
+  Staging was admitted against the pool's free rows, but a pooled mesh draws at
+  most its own `{ capacity }`. A classic `.lcc` main on a WebGL2 pooled scene
+  staged replacement runs it could never activate, every commit threw
+  `activateRecord: capacity exceeded` and the swap stalled above its budget.
+  Streaming now admits against the new `SplatMesh.drawableFreeSplatCapacity`,
+  which equals `freeSplatCapacity` for a mesh that owns its pool.
 - **Standalone depth of field fades opacity again on three r187.** Without
   antialias, a `SplatMesh` with a nonzero aperture drew its widened splats at
   full opacity. r187 re-emits a vertex varying's initial value in every branch
