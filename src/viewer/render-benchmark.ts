@@ -92,7 +92,7 @@ function downloadScreenshot(): void {
 
 async function run(): Promise<void> {
   const renderer = await createWebGPURenderer({
-    antialias: params.get('msaa') !== '0',
+    antialias: params.get('msaa') === '1',
     forceWebGL,
     trackTimestamp: gpuTimestamps,
   });

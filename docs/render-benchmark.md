@@ -1442,7 +1442,7 @@ package version, Three revision, actual backend, drawing buffer and resolved SH.
 - `mode=orbit` runs the same camera path from elapsed benchmark time. Use it
   for motion and end-to-end frame pacing, not isolated draw performance.
 - `backend=webgl` forces the fallback; omission requests WebGPU. Read the
-  actual backend in the result. `msaa=0` disables MSAA; omission enables it.
+  actual backend in the result. `msaa=1` enables MSAA; omission leaves it off, matching what a host should ship.
 - Switching away invalidates all measurements and restarts the entire warm-up
   on return. Keep the window visible and avoid resizing or interacting.
 - GPU queries drain every 30 frames, including warm-up, with one readback batch

@@ -59,11 +59,14 @@ Notes on the lines that matter most:
   `requiredLimits` (WebGPU's default `maxStorageBufferBindingSize` is 128 MiB,
   which large streamed or unified scenes blow past around 8M splats), and every
   adapter feature as `requiredFeatures`, `core-features-and-limits` above all,
-  without which three treats the backend as compatibility-mode and silently
-  drops MSAA. It also omits `powerPreference` on Windows, where Chrome ignores
+  without which three treats the backend as compatibility-mode. It also omits `powerPreference` on Windows, where Chrome ignores
   it and warns ([crbug.com/369219127](https://crbug.com/369219127)). It falls
   back to WebGL2 like a plain `new THREE.WebGPURenderer()`; pass
-  `requireWebGpu: true` to throw instead. Every `WebGPURenderer` option passes
+  `requireWebGpu: true` to throw instead. It leaves renderer MSAA (`antialias`)
+  **off**: a splat's edge is already transparent at 3σ, so MSAA costs a large
+  share of frame time and changes nothing visible. Pass `antialias: true` only
+  when hard-edged meshes or overlays share the canvas (it logs a one-time
+  warning). Every `WebGPURenderer` option passes
  through, and applications that must own device creation themselves can still call
   `recommendedWebGpuRequiredLimits` / `webGpuPowerPreferenceOptions` directly.
 - **Leave `outputColorSpace` alone.** three's default is already
