@@ -179,7 +179,7 @@ function guardDroppedInstance(device: WebGPURendererGpuDevice): void {
  * | --- | --- |
  * | `navigator.gpu.requestAdapter` | `powerPreference: 'high-performance'`, except on Windows where Chrome ignores it and warns; `xrCompatible: true` when requested |
  * | `adapter.requestDevice` | Every advertised adapter feature as `requiredFeatures`, plus `maxStorageBufferBindingSize`, `maxBufferSize`, and `maxTextureDimension2D` at the adapter's advertised maxima as `requiredLimits` |
- * | `new THREE.WebGPURenderer` | `antialias: true`, the supported `powerPreference`, and the requested `device` (or just the raised `requiredLimits` when device creation failed and Three.js must retry); caller options can override `antialias` |
+ * | `new THREE.WebGPURenderer` | `antialias: false`, the supported `powerPreference`, and the requested `device` (or just the raised `requiredLimits` when device creation failed and Three.js must retry); caller options can override `antialias`, which logs a one-time warning when turned on |
  *
  * These settings matter late rather than loudly. Without the limits, large
  * unified or streamed scenes throw past ~8.4 M splats. Without
@@ -222,7 +222,7 @@ function guardDroppedInstance(device: WebGPURendererGpuDevice): void {
  * });
  *
  * const renderer = new THREE.WebGPURenderer({
- *   antialias: true,
+ *   antialias: false,
  *   ...powerOptions,
  *   device,
  * });
@@ -329,8 +329,12 @@ export async function createWebGPURenderer(
     }
   }
 
+  warnOnceIfMsaa(rendererOptions);
+
   const renderer = new WebGPURenderer({
-    antialias: true,
+    // Splat quad edges are already transparent at 3σ, so MSAA adds cost and no
+    // quality. Hosts with hard-edged overlays opt in explicitly.
+    antialias: false,
     ...rendererOptions,
     ...(forceWebGL ? { forceWebGL: true } : {}),
     ...powerOptions,
@@ -346,6 +350,27 @@ export async function createWebGPURenderer(
   // a GPUDevice wrapper even while three still holds the C++ device.
   if (adapter) retainGpuAdapter(renderer, adapter);
   return renderer;
+}
+
+let msaaWarned = false;
+
+/** Test hook: re-arms the one-time MSAA warning. */
+export function resetMsaaWarningForTests(): void {
+  msaaWarned = false;
+}
+
+/**
+ * Warns once per page when the caller asks for renderer MSAA. The name is
+ * easy to confuse with the Mip-Splatting `antialias` filter, and the cost
+ * (a 4x render target) is large on tile-based and integrated GPUs.
+ */
+function warnOnceIfMsaa(options: { antialias?: boolean; samples?: number }): void {
+  if (msaaWarned) return;
+  if (options.antialias !== true && !((options.samples ?? 0) > 1)) return;
+  msaaWarned = true;
+  warn(
+    'renderer MSAA is on. It does not improve splat quality and costs a large share of frame time, especially on tile-based and integrated GPUs. Leave `antialias` off unless a hard-edged overlay needs it.',
+  );
 }
 
 /** True for a software adapter, such as Chromium's SwiftShader fallback. */

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWebGPURenderer,
   isWebGpuBackend,
+  resetMsaaWarningForTests,
   type WebGPURendererGpu,
   type WebGPURendererGpuAdapter,
   type WebGPURendererGpuDevice,
@@ -81,6 +82,7 @@ let warnings: Array<[string, unknown[]]>;
 beforeEach(() => {
   WebGPURenderer.lastParams = undefined;
   warnings = [];
+  resetMsaaWarningForTests();
   setVlamLogHandler((_level, message, ...details) => warnings.push([message, details]));
   // Non-Windows by default, so powerPreference is expected to flow through.
   vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Mac OS X' });
@@ -109,7 +111,7 @@ describe('createWebGPURenderer', () => {
     expect(params.device).toBe(DEVICE);
     // The device already carries the limits; sending both is redundant.
     expect(params).not.toHaveProperty('requiredLimits');
-    expect(params.antialias).toBe(true);
+    expect(params.antialias).toBe(false);
     expect(warnings).toEqual([]);
   });
 
@@ -229,6 +231,25 @@ describe('createWebGPURenderer', () => {
 
     expect(requestAdapter).not.toHaveBeenCalled();
     expect(lastParams().forceWebGL).toBe(true);
+    expect(warnings).toEqual([]);
+  });
+
+  it('warns once when MSAA is requested via antialias or samples', async () => {
+    const { gpu } = fakeGpu();
+
+    await createWebGPURenderer({ gpu, antialias: true });
+    await createWebGPURenderer({ gpu, samples: 4 });
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.[0]).toContain('renderer MSAA is on');
+    expect(lastParams().samples).toBe(4);
+  });
+
+  it('does not warn for samples of 0 or 1', async () => {
+    const { gpu } = fakeGpu();
+
+    await createWebGPURenderer({ gpu, samples: 1 });
+
     expect(warnings).toEqual([]);
   });
 

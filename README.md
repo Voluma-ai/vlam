@@ -49,7 +49,8 @@ renderer.setAnimationLoop(() => {
 `SplatMesh` works with a regular three.js `WebGPURenderer` (including its
 automatic WebGL2 fallback). For large streamed or unified scenes,
 `createWebGPURenderer()` is an optional convenience that requests higher WebGPU
-device limits and preserves MSAA where supported.
+device limits. It leaves renderer MSAA off: splat edges are already smooth, so MSAA
+only costs frame time (see the [getting-started guide](docs/guide/getting-started.md)).
 
 
 Supported formats: `.sog`, `.ply`, `.spz`, `.splat`, `.ksplat`, `.lcc`, `.lcc2`, `.rad`.
