@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { SplatMesh } from '../core/splat-mesh';
+import type { SplatModifier } from '../core/splat-modifier';
 import type { SplatMeshOptions, SplatUpdateOptions } from '../core/splat-mesh-types';
 import { defaultFrameDriver, mod } from './frame-playback';
 import type { SplatClip } from './splat-clip';
@@ -138,6 +139,7 @@ export class SplatClipMesh extends SplatMesh {
   /** The playback path the constructor picked: a format's GPU path, or frames. */
   readonly playback: 'gpu' | 'frames';
   private clipTime = 0;
+  private motion: readonly SplatModifier[] = [];
   private readonly strategy: ClipPlayback;
   private readonly staging: SplatClipStagingBudget;
   private lastFrame: number | null = null;
@@ -184,6 +186,7 @@ export class SplatClipMesh extends SplatMesh {
       defineChannel: (name) => this.defineChannel(name),
       writeChannel: (range, name, data) => this.writeChannel(range, name, data),
       setModifiers: (modifiers, sortDisplacement) => {
+        this.motion = [...modifiers];
         this.modifiers = [...modifiers];
         this.sortDisplacement = sortDisplacement;
       },
@@ -193,6 +196,17 @@ export class SplatClipMesh extends SplatMesh {
       fail: (error) => this.fail(error),
     };
     this.strategy = plan.create(host);
+  }
+
+  /**
+   * The modifiers the playback path put on {@link modifiers}: the motion of a
+   * format's GPU path, empty on the frame path. Exposed for hosts that restack
+   * `modifiers` (a modifier-slot stack assigns the whole list): keep these
+   * first, ahead of the host's own, or the clip stops moving. The playback
+   * path's `sortDisplacement` is separate and stays as it set it.
+   */
+  get motionModifiers(): readonly SplatModifier[] {
+    return this.motion;
   }
 
   /**

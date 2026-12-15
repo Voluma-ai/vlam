@@ -45,6 +45,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
   soon as there is room in the prefetch window instead of after the previous
   one is shown, and a clip whose source has several workers keeps that many
   evaluations in flight (`.asog` uses two; `.csgs` one).
+- **`SplatClipMesh.motionModifiers`.** The modifiers a clip's GPU path puts
+  on `modifiers` (its motion; empty on the frame path), for hosts that
+  restack `modifiers` from their own slots: put them first, as
+  `SkinnedSplatMesh.skinModifier`.
 - **`PooledUnifiedSplatMesh` `liveContent` sources (experimental).**
   `addSource(mesh, { liveContent: true })` uploads a source that rewrites
   fixed slots every frame (a `SplatClipMesh` on its frame path) as it is

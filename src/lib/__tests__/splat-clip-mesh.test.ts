@@ -85,6 +85,18 @@ describe('SplatClipMesh path selection', () => {
     expect(frames.sortDisplacement).toHaveLength(0);
   });
 
+  it('exposes the playback motion for hosts that restack modifiers', () => {
+    const clip = createProceduralClip();
+    const gpu = makeMesh(clip).mesh;
+    expect(gpu.motionModifiers).toHaveLength(1);
+    expect(gpu.modifiers).toEqual(gpu.motionModifiers);
+    // A host's slot stack assigns the whole list; the motion stays available to put back first.
+    const motion = gpu.motionModifiers;
+    gpu.modifiers = [];
+    expect(gpu.motionModifiers).toEqual(motion);
+    expect(makeMesh(clip, { playback: 'frames' }).mesh.motionModifiers).toHaveLength(0);
+  });
+
   it("throws for playback 'gpu' where the GPU path is impossible", () => {
     const clip = createProceduralClip();
     expect(() => makeMesh(clip, { playback: 'gpu' }, fakeRenderer(false).renderer)).toThrow(
